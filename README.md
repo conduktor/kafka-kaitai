@@ -4,6 +4,51 @@ Automatically generated, language-independent binary specifications for the Apac
 
 Kafka's own message definitions (JSON, inside the `kafka-clients` jar) → [Kaitai Struct](https://kaitai.io) specs → parsers in any Kaitai language.
 
+## Kaitai Struct in one example
+
+Describe a binary format once, in YAML → a compiler writes the parser: Python, Java, Go, JavaScript, Rust, C++, C#, Ruby…
+
+Extract of [spec/heartbeat_request.ksy](spec/heartbeat_request.ksy), what a consumer sends to stay in its group:
+
+```yaml
+params:
+  - id: api_version
+    type: s2
+seq:
+  - id: group_id
+    type: kafka_string(api_version >= 4)   # compact encoding since v4
+  - id: generation_id
+    type: s4                               # signed, 4 bytes
+  - id: member_id
+    type: kafka_string(api_version >= 4)
+  - id: group_instance_id
+    type: kafka_string(api_version >= 4)
+    if: api_version >= 3                   # absent before v3
+```
+
+```sh
+kaitai-struct-compiler --target python --outdir parsers spec/heartbeat_request.ksy
+```
+
+Bytes in, fields out:
+
+```python
+from kaitaistruct import BytesIO, KaitaiStream
+from heartbeat_request import HeartbeatRequest
+
+data = bytes.fromhex("0006 6f7264657273 0000002a 0003 632d31 ffff")
+heartbeat = HeartbeatRequest(3, KaitaiStream(BytesIO(data)))  # api_version = 3
+
+heartbeat.group_id.value             # 'orders'
+heartbeat.generation_id              # 42
+heartbeat.member_id.value            # 'c-1'
+heartbeat.group_instance_id.is_null  # True
+```
+
+Same spec with `--target java` → `new HeartbeatRequest(stream, (short) 3).groupId().value()`.
+
+## Specs
+
 `spec/` = Kafka 4.4.0:
 
 | Spec | Reads |
