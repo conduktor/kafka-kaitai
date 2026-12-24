@@ -1,0 +1,8 @@
+kafka-kaitai
+
+The files in spec/ are derived from the message definitions of Apache Kafka
+(https://kafka.apache.org), including their documentation.
+
+Apache Kafka
+Copyright The Apache Software Foundation.
+Licensed under the Apache License, Version 2.0.
