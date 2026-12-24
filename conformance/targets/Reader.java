@@ -24,6 +24,10 @@ public class Reader {
                     var message = new KafkaResponse(io, key, version).message();
                     yield envelope(message.header().correlationId(), message.body());
                 }
+                case "S" -> {
+                    var subscription = new ConsumerSubscription(io);
+                    yield subscription.version() + " " + subscription.content().topics().size();
+                }
                 default -> records(new RecordBatches(io));
             });
         }

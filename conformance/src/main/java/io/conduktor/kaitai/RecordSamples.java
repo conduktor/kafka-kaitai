@@ -142,21 +142,19 @@ final class RecordSamples {
             node.put("control", batch.isControlBatch());
             node.put("count", batch.countOrNull());
         }
-        if (!batch.isCompressed()) {
-            ArrayNode records = node.putArray("records");
-            for (Record record : batch) {
-                ObjectNode r = records.addObject();
-                r.put("offset", record.offset());
-                // The batch overrides the timestamps of its records in that case.
-                if (batch.timestampType() != TimestampType.LOG_APPEND_TIME) {
-                    r.put("timestamp", record.timestamp());
-                }
-                r.put("key", bytes(record.key()));
-                r.put("value", bytes(record.value()));
-                ArrayNode headers = r.putArray("headers");
-                for (Header header : record.headers()) {
-                    headers.addArray().add(header.key()).add(header.value());
-                }
+        ArrayNode records = node.putArray("records");
+        for (Record record : batch) {
+            ObjectNode r = records.addObject();
+            r.put("offset", record.offset());
+            // The batch overrides the timestamps of its records in that case.
+            if (batch.timestampType() != TimestampType.LOG_APPEND_TIME) {
+                r.put("timestamp", record.timestamp());
+            }
+            r.put("key", bytes(record.key()));
+            r.put("value", bytes(record.value()));
+            ArrayNode headers = r.putArray("headers");
+            for (Header header : record.headers()) {
+                headers.addArray().add(header.key()).add(header.value());
             }
         }
         return node;

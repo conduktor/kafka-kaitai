@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["kaitaistruct==0.11"]
+# dependencies = ["kaitaistruct==0.11", "cramjam==2.15.1"]
 # ///
 """Reads the corpus written by Kafka with the parsers compiled from the specs, and compares every field.
 
@@ -17,7 +17,13 @@ import sys
 
 from kaitaistruct import KaitaiStream, KaitaiStruct, BytesIO
 
+sys.path.insert(0, str(pathlib.Path(__file__).parent.parent / "examples"))
+from decompress import decompress
+
 UNKNOWN_TAG = 1000
+
+# Kafka wrote a wrong LZ4 header checksum in format v0 (KAFKA-3160), which LZ4 libraries reject.
+LZ4_V0 = (0, 3)
 
 # Types that carry a length: they have no counterpart in the JSON of Kafka.
 LENGTHS = {"ArrayLength", "UnsignedVarint"}
@@ -133,6 +139,13 @@ def compare_envelope(expected, envelope):
         compare_struct(expected["body"], message.body, "body")
 
 
+def parse(spec, data, *params):
+    parsed = load(spec)(*params, KaitaiStream(BytesIO(data)))
+    parsed._read()
+    check(parsed._io.is_eof(), parsed._io.size() - parsed._io.pos(), "bytes left unread")
+    return parsed
+
+
 def compare_records(expected, records):
     complete = [e for e in records.entries if e.is_complete]
     truncated = [e for e in records.entries if not e.is_complete]
@@ -165,15 +178,32 @@ def compare_batch(expected, entry, batch):
             "control": batch.is_control,
             "count": batch.num_records,
         }
-    if "records" in expected:
-        actual["records"] = [v2_record(entry, batch, r) for r in batch.records] if is_v2 else [legacy_record(entry, batch)]
+    if (batch.magic, batch.compression.value) == LZ4_V0:
+        expected = {k: v for k, v in expected.items() if k != "records"}
     else:
-        check(len(batch.compressed_records if is_v2 else batch.value.value) > 0, "no compressed data")
+        actual["records"] = v2_records(entry, batch) if is_v2 else legacy_records(entry, batch)
     check(actual == expected, "batch", actual, "!=", expected)
 
 
 def encoded(field):
     return None if field.is_null else base64.b64encode(field.value).decode()
+
+
+def v2_records(entry, batch):
+    codec, records = batch.compression.value, getattr(batch, "records", None)
+    if codec != 0:
+        records = parse("Records", decompress(codec, batch.compressed_records), batch.num_records).entries
+    return [v2_record(entry, batch, r) for r in records]
+
+
+def legacy_records(entry, message):
+    codec = message.compression.value
+    if codec == 0:
+        return [legacy_record(entry.base_offset, message)]
+    inner = parse("RecordBatches", decompress(codec, message.value.value)).entries
+    # Since v1 the offsets inside are relative, and the message around has the last one.
+    base = entry.base_offset - inner[-1].base_offset if message.magic == 1 else 0
+    return [legacy_record(base + e.base_offset, e.body.content) for e in inner]
 
 
 def v2_record(entry, batch, record):
@@ -188,9 +218,9 @@ def v2_record(entry, batch, record):
     return out
 
 
-def legacy_record(entry, message):
+def legacy_record(offset, message):
     return {
-        "offset": entry.base_offset,
+        "offset": offset,
         "timestamp": message.timestamp if message.magic == 1 else -1,
         "key": encoded(message.key),
         "value": encoded(message.value),
@@ -199,10 +229,7 @@ def legacy_record(entry, message):
 
 
 def compare_line(line):
-    stream = KaitaiStream(BytesIO(base64.b64decode(line["bytes"])))
-    parsed = load(line["spec"])(*line["params"], stream)
-    parsed._read()
-    check(stream.is_eof(), stream.size() - stream.pos(), "bytes left unread")
+    parsed = parse(line["spec"], base64.b64decode(line["bytes"]), *line["params"])
     if line["spec"] in ("KafkaRequest", "KafkaResponse"):
         compare_envelope(line["expected"], parsed)
     elif line["spec"] == "RecordBatches":

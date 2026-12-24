@@ -1,6 +1,6 @@
 parsers, input = ARGV
 $LOAD_PATH.unshift(parsers)
-%w[kafka_request kafka_response record_batches].each { |f| require f }
+%w[consumer_subscription kafka_request kafka_response record_batches].each { |f| require f }
 
 def envelope(message)
   raw = message.body.is_a?(String)
@@ -24,6 +24,7 @@ File.foreach(input) do |line|
   puts case kind
        when "Q" then envelope(KafkaRequest.new(io).message)
        when "P" then envelope(KafkaResponse.new(io, nil, nil, key.to_i, version.to_i).message)
+       when "S" then ConsumerSubscription.new(io).then { |s| "#{s.version} #{s.content.topics.size}" }
        else RecordBatches.new(io).entries.flat_map { |e| entry(e) }.join(",")
        end
 end

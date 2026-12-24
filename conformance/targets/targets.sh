@@ -24,11 +24,9 @@ java_target() {
 go_target() {
   cp "$here"/go/* . && mv out/kafka . && go build ./... && go run . ../input >actual
 }
-# A JavaScript number is exact up to 53 bits only, so round what Python read in the same way.
 javascript_target() {
   npm install --silent --no-save kaitai-struct@0.11 &&
-    node -p 'fs.readFileSync("../expected", "utf8").trimEnd().replace(/\d{16,}/g, (n) => Number(n))' >expected &&
-    cp "$here/reader.js" . && NODE_PATH=node_modules node reader.js ./out ../input >actual
+    cp "$here/reader.js" "$here/../../examples/bigint.js" . && node reader.js ./out ../input >actual
 }
 ruby_target() {
   gem install --silent --no-document --install-dir gems kaitai-struct -v 0.11 &&
@@ -61,7 +59,7 @@ run() (
   {
     kaitai-struct-compiler --target "$1" --cpp-standard 11 --go-package kafka \
       --java-package io.conduktor.kaitai.kafka --outdir out "$spec"/*.ksy &&
-      "$1_target" && { [ ! -f actual ] || diff "$([ -f expected ] && echo expected || echo ../expected)" actual; }
+      "$1_target" && { [ ! -f actual ] || diff ../expected actual; }
   } >log 2>&1
   status=$?
   if [ $status = 0 ]; then

@@ -21,8 +21,9 @@ type File struct {
 var primitiveSpecs embed.FS
 
 // Generate returns the specs of all the messages, those of their primitive
-// types, and kafka_request and kafka_response, which read any message from the
-// wire. The source names the Kafka release in the header of each file.
+// types, and those that find the version of a message by themselves: kafka_request
+// and kafka_response for a frame, consumer_subscription and consumer_assignment
+// for the metadata of a consumer. The source names the Kafka release in the header of each file.
 func Generate(messages []schema.Message, source string) ([]File, error) {
 	var files []File
 	for _, m := range messages {
@@ -44,6 +45,15 @@ func Generate(messages []schema.Message, source string) ([]File, error) {
 		return nil, err
 	}
 	files = append(files, requests, responses)
+	for _, m := range messages {
+		if id, ok := consumerMetadata[m.Name]; ok {
+			f, err := convertConsumerMetadata(m, id, source)
+			if err != nil {
+				return nil, err
+			}
+			files = append(files, f)
+		}
+	}
 
 	primitives, err := fs.Glob(primitiveSpecs, "primitives/*.ksy")
 	if err != nil {

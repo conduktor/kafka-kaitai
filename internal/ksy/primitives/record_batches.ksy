@@ -5,7 +5,7 @@ meta:
   ks-version: '0.11'
   endian: be
   imports:
-    - varint
+    - kafka_record
 doc: |
   Record batches up to the end of the stream: the content of a RECORDS field, or of a log segment
   file. A Fetch response may cut the last batch, because the broker copies up to a byte limit.
@@ -82,13 +82,14 @@ types:
       - id: num_records
         type: s4
       - id: records
-        type: record
+        type: kafka_record
         repeat: expr
         repeat-expr: num_records
         if: compression == compression_type::none
       - id: compressed_records
         size-eos: true
         if: compression != compression_type::none
+        doc: Once decompressed, read them with the records spec.
     instances:
       compression:
         value: (attributes & 7).as<s4>
@@ -102,47 +103,10 @@ types:
       has_delete_horizon:
         value: (attributes & 64) != 0
         doc: If set, base_timestamp is the delete horizon of the batch (KIP-534).
-  record:
-    seq:
-      - id: len_body
-        type: varint
-      - id: attributes
-        type: s1
-      - id: timestamp_delta
-        type: varint
-      - id: offset_delta
-        type: varint
-      - id: key
-        type: varint_bytes
-      - id: value
-        type: varint_bytes
-      - id: num_headers
-        type: varint
-      - id: headers
-        type: record_header
-        repeat: expr
-        repeat-expr: num_headers.value
-  record_header:
-    seq:
-      - id: key
-        type: varint_bytes
-        doc: UTF-8 string, never null.
-      - id: value
-        type: varint_bytes
-  varint_bytes:
-    seq:
-      - id: len_value
-        type: varint
-      - id: value
-        size: len_value.value
-        if: not is_null
-    instances:
-      is_null:
-        value: len_value.value < 0
   legacy_message:
     doc: |
-      Formats v0 and v1, used before Kafka 0.11. When compressed, the value holds a nested
-      message set.
+      Formats v0 and v1, used before Kafka 0.11. When compressed, the value holds other messages:
+      once decompressed, read them with this same spec.
     params:
       - id: has_timestamp
         type: bool

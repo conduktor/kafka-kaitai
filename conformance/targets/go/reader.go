@@ -72,6 +72,10 @@ func main() {
 			p := kafka.NewKafkaResponse(key, version)
 			check(p.Read(io, nil, p))
 			fmt.Println(envelope(p.Message.Header.CorrelationId, p.Message.Body))
+		case "S":
+			s := kafka.NewConsumerSubscription()
+			check(s.Read(io, nil, s))
+			fmt.Println(s.Version, len(s.Content.Topics))
 		default:
 			r := kafka.NewRecordBatches()
 			check(r.Read(io, nil, r))

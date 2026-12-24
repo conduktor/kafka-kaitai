@@ -12,6 +12,8 @@ Kafka's own message definitions (JSON, inside the `kafka-clients` jar) → [Kait
 | `kafka_response` | a response frame; params: API key + version of its request |
 | `fetch_request`, `metadata_response`, … | one message; param: `api_version` |
 | `record_batches` | records: v2, legacy v0/v1, cut last batch |
+| `records` | a decompressed batch; param: its number of records |
+| `consumer_subscription`, `consumer_assignment` | `metadata` of JoinGroup, `assignment` of SyncGroup |
 
 ## Use
 
@@ -36,6 +38,10 @@ response = KafkaResponse(request.api_key, request.api_version, stream).message
 - string, bytes, records → `.is_null`, then `.value`
 - null array or struct → absent field; its `num_x` is -1, or its `x_presence` is negative
 - bool → `u1`; UUID → 16 bytes
+- compressed batch → decompress `compressed_records`, then `records`. All codecs: [examples/decompress.py](examples/decompress.py)
+- JoinGroup, SyncGroup bytes → `consumer_*` specs, only if `protocol_type` = `consumer`. Connect and others: own format, stays raw
+  - `protocol_type` missing before SyncGroup v5, JoinGroup response v7 → depends on the group
+- JavaScript → int64 above 2^53 rounded by the Kaitai runtime. Exact with BigInt: [examples/bigint.js](examples/bigint.js)
 - tagged fields → `tagged_fields[].content`, typed when the tag is known. Absent tag = `-default` in the spec
 
 ## Generate
@@ -63,11 +69,12 @@ just targets    # + the toolchains of each language
 
 ## Limits
 
-- compressed batches: header parsed, records left as raw bytes
-- JavaScript numbers: exact up to 53 bits, larger int64 are rounded
-- `bytes` fields with their own format (JoinGroup metadata, SyncGroup assignment) stay raw → 2-byte version, then `consumer_protocol_subscription` or `consumer_protocol_assignment`
+- no decompression inside the specs: Kaitai has none for these codecs, and its Go target silently skips a custom one
+- LZ4 in format v0 (before Kafka 0.10): wrong checksum written by Kafka (KAFKA-3160) → LZ4 libraries refuse it
 - read only: writing with Kaitai is untested
 
 ## License
 
 Apache-2.0. Field docs and version notes come from Apache Kafka, see `NOTICE`.
+
+Apache Kafka is a trademark of the Apache Software Foundation, which does not endorse this project.

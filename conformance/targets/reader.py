@@ -14,11 +14,12 @@ import sys
 
 sys.path.insert(0, sys.argv[2])
 from kaitaistruct import BytesIO, KaitaiStream
+from consumer_subscription import ConsumerSubscription
 from kafka_request import KafkaRequest
 from kafka_response import KafkaResponse
 from record_batches import RecordBatches
 
-KINDS = {"KafkaRequest": "Q", "KafkaResponse": "P", "RecordBatches": "R"}
+KINDS = {"KafkaRequest": "Q", "KafkaResponse": "P", "RecordBatches": "R", "ConsumerSubscription": "S"}
 
 
 def parse(parser, data, *params):
@@ -62,5 +63,8 @@ with open(sys.argv[1]) as corpus, open(sys.argv[3], "w") as readers_input:
             print(envelope(parse(KafkaRequest, data).message))
         elif kind == "P":
             print(envelope(parse(KafkaResponse, data, key, version).message))
+        elif kind == "S":
+            subscription = parse(ConsumerSubscription, data)
+            print(f"{subscription.version} {len(subscription.content.topics)}")
         else:
             print(records(parse(RecordBatches, data)))

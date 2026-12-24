@@ -1,6 +1,7 @@
 #![allow(warnings)]
 mod kafka;
 
+use kafka::consumer_subscription::*;
 use kafka::kafka_request::*;
 use kafka::kafka_response::*;
 use kafka::record_batches::*;
@@ -62,6 +63,10 @@ fn main() {
                 let message = p.message();
                 let raw = matches!(message.body().as_ref(), Some(KafkaResponse_Response_Body::Bytes(_)));
                 println!("{} {}", message.header().correlation_id(), if raw { "raw" } else { "parsed" });
+            }
+            "S" => {
+                let s = read::<ConsumerSubscription>(bytes, &|_| Ok(()));
+                println!("{} {}", s.version(), s.content().topics().len());
             }
             _ => println!("{}", records(&read::<RecordBatches>(bytes, &|_| Ok(())))),
         }

@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import org.apache.kafka.clients.consumer.internals.ConsumerProtocol;
 import org.apache.kafka.common.message.ApiMessageType;
 import org.apache.kafka.common.message.ApiVersionsResponseData;
 import org.apache.kafka.common.message.RequestHeaderData;
@@ -55,6 +56,7 @@ public final class Corpus {
             corpus.requests();
             corpus.responses();
             corpus.records();
+            corpus.consumerMetadata();
         }
     }
 
@@ -144,6 +146,33 @@ public final class Corpus {
         for (MemoryRecords records : samples) {
             write("RecordBatches", List.of(), records.buffer(), RecordSamples.describe(records));
         }
+    }
+
+    /** What a consumer puts in the bytes fields of JoinGroup and SyncGroup. */
+    private void consumerMetadata() throws Exception {
+        for (String name : List.of("Subscription", "Assignment")) {
+            Class<?> type = dataClass("ConsumerProtocol" + name, "data");
+            var schemas = (Schema[]) type.getField("SCHEMAS").get(null);
+            for (short v = 0; v < schemas.length; v++) {
+                consumerMetadata(name, v, random(type, schemas[v], v, RandomMessage.Shape.FULL), v);
+            }
+            short last = (short) (schemas.length - 1);
+            consumerMetadata(name, last, random(type, schemas[last], last, RandomMessage.Shape.EMPTY), (short) (last + 1));
+        }
+    }
+
+    private void consumerMetadata(String name, short version, Message message, short announcedVersion) throws Exception {
+        ByteBuffer bytes = MessageUtil.toVersionPrefixedByteBuffer(version, message).putShort(0, announcedVersion);
+        // Kafka must accept the version too: it reads one that it does not know as the last one it knows.
+        Object read = ConsumerProtocol.class
+            .getMethod("deserializeConsumerProtocol" + name, ByteBuffer.class)
+            .invoke(null, bytes.duplicate());
+        if (!read.equals(message)) {
+            throw new IllegalStateException(name + " v" + announcedVersion + " is read as " + read);
+        }
+        ObjectNode expected = JsonNodeFactory.instance.objectNode().put("version", announcedVersion);
+        expected.set("content", toJson(message, version));
+        write("Consumer" + name, List.of(), bytes, expected);
     }
 
     /** Writes a random struct, then lets the generated Kafka class read it. */
